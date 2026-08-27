@@ -1,3 +1,9 @@
+主文档已搬到 [../server/](../server/)。本页保留以免旧链 404。
+
+新脚本：https://raw.githubusercontent.com/wusir27/hy-tool/main/server/install_server.sh
+
+旧 raw URL 仍可用（本目录脚本是兼容层）。
+
 # hy Linux server install
 
 Install, upgrade, or remove the [hy](https://github.com/wusir27/hy) server on Linux + systemd.
