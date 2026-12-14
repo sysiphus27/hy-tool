@@ -1,6 +1,6 @@
 # 客户端 0→1
 
-1. 从 [v0.0.1](https://github.com/wusir27/hy/releases/tag/v0.0.1) 下载匹配本机的二进制（按平台改文件名）：
+1. 从 [v0.0.1](https://github.com/sysiphus27/hy/releases/tag/v0.0.1) 下载匹配本机的二进制（按平台改文件名）：
 
    | 平台 | 资源 |
    |---|---|
@@ -9,10 +9,10 @@
    | macOS Intel | `hy-darwin-amd64` |
 
    ```bash
-   curl -fL -o hy https://github.com/wusir27/hy/releases/download/v0.0.1/hy-linux-amd64
+   curl -fL -o hy https://github.com/sysiphus27/hy/releases/download/v0.0.1/hy-linux-amd64
    ```
 
-   > 服务端须已按 [server.md](../server/server.md) 跑起来。完整字段见 [USAGE.md](https://github.com/wusir27/hy/blob/main/USAGE.md)。
+   > 服务端须已按 [server.md](../server/server.md) 跑起来。完整字段见 [USAGE.md](https://github.com/sysiphus27/hy/blob/main/USAGE.md)。
    >
    > 本仓库**没有** Windows 安装包；v0.0.1 也未发布 Windows 二进制。
 

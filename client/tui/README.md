@@ -5,7 +5,7 @@ hy-tool 里的终端启动器（ratatui），不是第二套客户端：下载�
 日常使用请跑安装脚本（不需要 Rust）：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/wusir27/hy-tool/main/client/install_tui.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/sysiphus27/hy-tool/main/client/install_tui.sh)
 ```
 
 ## 构建 / 运行

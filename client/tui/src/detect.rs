@@ -1,4 +1,4 @@
-//! Map OS / CPU to a wusir27/hy GitHub Release asset name (v0.0.2 pattern).
+//! Map OS / CPU to a sysiphus27/hy GitHub Release asset name (v0.0.2 pattern).
 //!
 //! Linux amd64 prefers the gnu asset (`hy-linux-amd64`) over `hy-linux-amd64-musl`.
 //! Windows is mapped so a later fetch can look for an asset; TUN Start stays U4.

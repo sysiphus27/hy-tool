@@ -115,7 +115,7 @@ ok "live install exit 0" eq "$rc" 0
 ok "live install wrote dest" test -f "$dest_dir/hy-tui"
 mode=$(stat -c '%a' "$dest_dir/hy-tui")
 ok "dest mode 0755" eq "$mode" 755
-want=$(curl -fsSL https://github.com/wusir27/hy-tool/releases/download/tui-v0.1.0/SHA256SUMS | awk '$2=="hy-tui-linux-amd64"{print $1}')
+want=$(curl -fsSL https://github.com/sysiphus27/hy-tool/releases/download/tui-v0.1.0/SHA256SUMS | awk '$2=="hy-tui-linux-amd64"{print $1}')
 got=$(sha256sum "$dest_dir/hy-tui" | awk '{print $1}')
 ok "live sha matches SHA256SUMS" eq "$got" "$want"
 ok "success mentions dest path" contains "$out" "$dest_dir/hy-tui"

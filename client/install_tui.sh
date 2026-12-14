@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# install_tui.sh — download hy-tui for this OS/arch from wusir27/hy-tool Releases.
-# bash <(curl -fsSL https://raw.githubusercontent.com/wusir27/hy-tool/main/client/install_tui.sh)
+# install_tui.sh — download hy-tui for this OS/arch from sysiphus27/hy-tool Releases.
+# bash <(curl -fsSL https://raw.githubusercontent.com/sysiphus27/hy-tool/main/client/install_tui.sh)
 #
 # HY_TUI_TAG  Release tag (default: latest)
 # HY_TUI_DIR  Install directory (default: $HOME/.hy/bin)
@@ -83,9 +83,9 @@ hy_tui_download_base() {
   if [[ -n "${HY_TUI_BASE:-}" ]]; then
     printf '%s\n' "${HY_TUI_BASE%/}"
   elif [[ -n "${HY_TUI_TAG:-}" ]]; then
-    printf 'https://github.com/wusir27/hy-tool/releases/download/%s\n' "$HY_TUI_TAG"
+    printf 'https://github.com/sysiphus27/hy-tool/releases/download/%s\n' "$HY_TUI_TAG"
   else
-    printf 'https://github.com/wusir27/hy-tool/releases/latest/download\n'
+    printf 'https://github.com/sysiphus27/hy-tool/releases/latest/download\n'
   fi
 }
 
@@ -145,7 +145,7 @@ hy_tui_install() {
   echo "已安装：${dest}"
   echo "运行：${dest}"
   echo "TUN 仍需要 sudo。"
-  echo "说明：https://github.com/wusir27/hy-tool/blob/main/client/tui.md"
+  echo "说明：https://github.com/sysiphus27/hy-tool/blob/main/client/tui.md"
 }
 
 if [[ "${BASH_SOURCE[0]:-}" == "$0" ]]; then

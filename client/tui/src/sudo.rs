@@ -1954,11 +1954,11 @@ done
     fn parse_other_hy_tui_pid_matches_macos_and_linux_comm_only() {
         let sample = "\
   501   100 S    /bin/zsh
-  501   200 S+   /Users/wusir27/.hy/bin/hy-tui
-    0   205 S    /Users/wusir27/.hy/bin/hy
-  501   206 Z+   /Users/wusir27/.hy/bin/hy-tui
+  501   200 S+   /Users/sysiphus27/.hy/bin/hy-tui
+    0   205 S    /Users/sysiphus27/.hy/bin/hy
+  501   206 Z+   /Users/sysiphus27/.hy/bin/hy-tui
   502   207 S+   /Users/other/.hy/bin/hy-tui
-  501   300 R+   /Users/wusir27/code/hy-tool/target/debug/deps/hy_tui-abcd
+  501   300 R+   /Users/sysiphus27/code/hy-tool/target/debug/deps/hy_tui-abcd
 ";
         // Self is 200 -> no other live hy-tui for uid 501.
         assert_eq!(parse_other_hy_tui_pid(sample, 501, 200), None);

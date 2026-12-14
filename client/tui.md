@@ -1,6 +1,6 @@
 # 终端界面启动器（hy-tui）
 
-`hy-tui` 是 [hy-tool](https://github.com/wusir27/hy-tool) 里的启动器，**不是**第二套客户端。它下载官方 `hy`、写 `~/.hy/client.yaml`（可选再写 `~/.hy/route.conf`），然后 exec `hy client`。完整字段见 [USAGE.md](https://github.com/wusir27/hy/blob/main/USAGE.md)。
+`hy-tui` 是 [hy-tool](https://github.com/sysiphus27/hy-tool) 里的启动器，**不是**第二套客户端。它下载官方 `hy`、写 `~/.hy/client.yaml`（可选再写 `~/.hy/route.conf`），然后 exec `hy client`。完整字段见 [USAGE.md](https://github.com/sysiphus27/hy/blob/main/USAGE.md)。
 
 > SOCKS5 手写步骤见 [client.md](client.md)。macOS utun 背景（网卡名、exclude、sudo）见 [macos-utun.md](macos-utun.md)。本页只讲 TUI。
 
@@ -15,12 +15,12 @@
 1. 安装脚本（推荐，不需要 Rust）：
 
    ```bash
-   bash <(curl -fsSL https://raw.githubusercontent.com/wusir27/hy-tool/main/client/install_tui.sh)
+   bash <(curl -fsSL https://raw.githubusercontent.com/sysiphus27/hy-tool/main/client/install_tui.sh)
    ```
 
    默认写到 `~/.hy/bin/hy-tui`。可用 `HY_TUI_TAG` 指定 Release 标签，`HY_TUI_DIR` 改安装目录。
 
-2. 或从 [Releases](https://github.com/wusir27/hy-tool/releases) 手动下载匹配本机的资产（`hy-tui-darwin-arm64` / `hy-tui-darwin-amd64` / `hy-tui-linux-amd64` / `hy-tui-linux-arm64`），放到 `~/.hy/bin/hy-tui` 并 `chmod 755`。
+2. 或从 [Releases](https://github.com/sysiphus27/hy-tool/releases) 手动下载匹配本机的资产（`hy-tui-darwin-arm64` / `hy-tui-darwin-amd64` / `hy-tui-linux-amd64` / `hy-tui-linux-arm64`），放到 `~/.hy/bin/hy-tui` 并 `chmod 755`。
 
 3. 运行：
 
@@ -35,7 +35,7 @@
 需要 **Rust 1.85+**。
 
 ```bash
-git clone https://github.com/wusir27/hy-tool.git
+git clone https://github.com/sysiphus27/hy-tool.git
 cd hy-tool/client/tui
 cargo run --release
 ```
@@ -46,7 +46,7 @@ cargo run --release
 
 ## 2. 第一次运行（下载 hy）
 
-打开后若 `~/.hy/bin/hy` 不存在，TUI 会按本机 OS/CPU 从 [wusir27/hy](https://github.com/wusir27/hy) 的 GitHub Release 拉匹配资产（如 `hy-linux-amd64`、`hy-darwin-arm64`），并用 `SHA256SUMS` 校验，通过后 chmod 755 写到 `~/.hy/bin/hy`。
+打开后若 `~/.hy/bin/hy` 不存在，TUI 会按本机 OS/CPU 从 [sysiphus27/hy](https://github.com/sysiphus27/hy) 的 GitHub Release 拉匹配资产（如 `hy-linux-amd64`、`hy-darwin-arm64`），并用 `SHA256SUMS` 校验，通过后 chmod 755 写到 `~/.hy/bin/hy`。
 
 > 无网、校验失败、没有对应资产：Config 顶栏红字，不覆盖已有好文件。以后用底栏 **Update hy** 再下一次（仍校验 SHA256，始终写入 `~/.hy/bin/hy`）。高级里 **hy path** 可指向已有二进制；留空则用 `~/.hy/bin/hy`。
 
@@ -172,4 +172,4 @@ Run 底栏 **Stop** = 对 hy 的 pid 发 **SIGINT**（与 USAGE 的 Ctrl+C 相�
 
 - SOCKS5 0→1：[client.md](client.md)
 - macOS utun 手写 yaml：[macos-utun.md](macos-utun.md)
-- hy 字段与场景：[USAGE.md](https://github.com/wusir27/hy/blob/main/USAGE.md)
+- hy 字段与场景：[USAGE.md](https://github.com/sysiphus27/hy/blob/main/USAGE.md)

@@ -23,7 +23,7 @@
          - YOUR_SERVER_PUBLIC_IP/32
    ```
 
-   > 这是 [client.md](client.md) 的附加步骤：SOCKS5 照旧可用，再开一条 utun。完整说明见 [USAGE.md 场景 10](https://github.com/wusir27/hy/blob/main/USAGE.md)。
+   > 这是 [client.md](client.md) 的附加步骤：SOCKS5 照旧可用，再开一条 utun。完整说明见 [USAGE.md 场景 10](https://github.com/sysiphus27/hy/blob/main/USAGE.md)。
    >
    > `tun.name` **必须是 `utun` + 数字**，例如 `utun123`。**不能**写成 Linux 那种 `hy0`，否则创建失败。单栈节点不要写 `address.ipv6`。
    >

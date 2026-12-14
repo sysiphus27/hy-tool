@@ -3,7 +3,7 @@
 1. 用 **root** 在 Linux + systemd 上跑安装脚本：
 
    ```bash
-   bash <(curl -fsSL https://raw.githubusercontent.com/wusir27/hy-tool/main/server/install_server.sh)
+   bash <(curl -fsSL https://raw.githubusercontent.com/sysiphus27/hy-tool/main/server/install_server.sh)
    ```
 
    > 前提：云安全组 / 本机防火墙将放行 **UDP 443**（QUIC，不是 TCP 443）；一个域名或公网 IP 给客户端填 `server:`；自签需要 `openssl`。

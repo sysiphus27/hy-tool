@@ -1,17 +1,17 @@
 # hy Linux server install
 
-Install, upgrade, or remove the [hy](https://github.com/wusir27/hy) server on Linux + systemd.
+Install, upgrade, or remove the [hy](https://github.com/sysiphus27/hy) server on Linux + systemd.
 
 There is **no** short domain. This script does **not** occupy or imitate `get.hy2.sh`.
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/wusir27/hy-tool/main/server/install_server.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/sysiphus27/hy-tool/main/server/install_server.sh)
 ```
 
 If GitHub has no published Release yet, download will fail. Use a local gnu binary instead:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/wusir27/hy-tool/main/server/install_server.sh) --local /path/to/hy-linux-amd64
+bash <(curl -fsSL https://raw.githubusercontent.com/sysiphus27/hy-tool/main/server/install_server.sh) --local /path/to/hy-linux-amd64
 ```
 
 ## Flags
@@ -33,7 +33,7 @@ nano /etc/hy/server.yaml
 systemctl enable --now hy-server.service
 ```
 
-USAGE: https://github.com/wusir27/hy/blob/main/USAGE.md
+USAGE: https://github.com/sysiphus27/hy/blob/main/USAGE.md
 
 ## Paths vs official Hysteria
 

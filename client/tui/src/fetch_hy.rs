@@ -13,8 +13,8 @@ use sha2::{Digest, Sha256};
 
 use crate::detect;
 
-const RELEASES_LATEST: &str = "https://api.github.com/repos/wusir27/hy/releases/latest";
-const USER_AGENT: &str = "hy-tui/0.1 (+https://github.com/wusir27/hy-tool)";
+const RELEASES_LATEST: &str = "https://api.github.com/repos/sysiphus27/hy/releases/latest";
+const USER_AGENT: &str = "hy-tui/0.1 (+https://github.com/sysiphus27/hy-tool)";
 const API_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_SUMS_BYTES: u64 = 1024 * 1024;

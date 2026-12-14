@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 
-const USER_AGENT: &str = "hy-tui/0.1 (+https://github.com/wusir27/hy-tool)";
+const USER_AGENT: &str = "hy-tui/0.1 (+https://github.com/sysiphus27/hy-tool)";
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_REDIRECTS: u32 = 5;
 

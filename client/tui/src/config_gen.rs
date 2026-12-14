@@ -1181,7 +1181,7 @@ extraTop:
         if dest.is_file() {
             return Some(dest);
         }
-        let url = "https://github.com/wusir27/hy/releases/download/v0.0.2/hy-linux-amd64";
+        let url = "https://github.com/sysiphus27/hy/releases/download/v0.0.2/hy-linux-amd64";
         let status = std::process::Command::new("curl")
             .args(["-fsSL", "--max-time", "60", "-o"])
             .arg(&dest)

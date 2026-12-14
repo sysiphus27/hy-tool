@@ -4,7 +4,7 @@
 # Try `install_server.sh --help` for usage.
 #
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 wusir27
+# Copyright (c) 2026 sysiphus27
 #
 
 set -e
@@ -33,13 +33,13 @@ CONFIG_DIR="/etc/hy"
 DEFAULT_CONFIG_NAME="server"
 
 # GitHub repository that publishes hy releases
-REPO_OWNER="wusir27"
+REPO_OWNER="sysiphus27"
 REPO_NAME="hy"
 REPO_URL="https://github.com/${REPO_OWNER}/${REPO_NAME}"
 GITHUB_API_RELEASES="https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases"
 
 # Re-fetch URL when this script is running from stdin / process substitution
-SCRIPT_SELF_URL="https://raw.githubusercontent.com/wusir27/hy-tool/main/server/install_server.sh"
+SCRIPT_SELF_URL="https://raw.githubusercontent.com/sysiphus27/hy-tool/main/server/install_server.sh"
 
 # curl command line flags.
 # To using a proxy, please specify ALL_PROXY in the environ variable, such like:
@@ -1276,7 +1276,7 @@ perform_install() {
     echo
     echo -e "\t+ Edit server config file at $(tred)$CONFIG_DIR/${DEFAULT_CONFIG_NAME}.yaml$(treset)"
     echo -e "\t+ Start and enable on boot with $(tred)systemctl enable --now hy-server.service$(treset)"
-    echo -e "\t+ Follow USAGE at $(tblue)https://github.com/wusir27/hy/blob/main/USAGE.md$(treset)"
+    echo -e "\t+ Follow USAGE at $(tblue)https://github.com/sysiphus27/hy/blob/main/USAGE.md$(treset)"
     echo
     echo -e "This script does not enable or start the service automatically."
     echo

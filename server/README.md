@@ -8,7 +8,7 @@
 一步装：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/wusir27/hy-tool/main/server/install_server.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/sysiphus27/hy-tool/main/server/install_server.sh)
 ```
 
 示例配置：[examples/server.yaml](examples/server.yaml)。

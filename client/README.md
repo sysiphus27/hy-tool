@@ -1,6 +1,6 @@
 # 客户端
 
-终端启动器 **hy-tui**（ratatui）：下载同版本 [hy](https://github.com/wusir27/hy)、写 `~/.hy/client.yaml`（可选规则），再 `sudo` 拉起 `hy client`。**不是**第二套协议客户端。
+终端启动器 **hy-tui**（ratatui）：下载同版本 [hy](https://github.com/sysiphus27/hy)、写 `~/.hy/client.yaml`（可选规则），再 `sudo` 拉起 `hy client`。**不是**第二套协议客户端。
 
 ## 长什么样
 
@@ -17,13 +17,13 @@
 ## 安装 / 打开（不需要 Rust）
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/wusir27/hy-tool/main/client/install_tui.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/sysiphus27/hy-tool/main/client/install_tui.sh)
 ~/.hy/bin/hy-tui
 ```
 
-默认装到 `~/.hy/bin/hy-tui`。也可用 `HY_TUI_TAG` / `HY_TUI_DIR`，或从 [Releases](https://github.com/wusir27/hy-tool/releases) 下匹配本机的 `hy-tui-*`。面向 **macOS / Linux**（无 Windows TUN）。
+默认装到 `~/.hy/bin/hy-tui`。也可用 `HY_TUI_TAG` / `HY_TUI_DIR`，或从 [Releases](https://github.com/sysiphus27/hy-tool/releases) 下匹配本机的 `hy-tui-*`。面向 **macOS / Linux**（无 Windows TUN）。
 
-第一次打开若没有 `~/.hy/bin/hy`，会按本机从 [hy Releases](https://github.com/wusir27/hy/releases) 拉资产并用 `SHA256SUMS` 校验。
+第一次打开若没有 `~/.hy/bin/hy`，会按本机从 [hy Releases](https://github.com/sysiphus27/hy/releases) 拉资产并用 `SHA256SUMS` 校验。
 
 ## 最短路径（示例）
 
@@ -37,5 +37,5 @@ bash <(curl -fsSL https://raw.githubusercontent.com/wusir27/hy-tool/main/client/
 
 ```bash
 # 可选：只装 TUI 后手动指定 hy 路径（高级 → hy path），或：
-# bash <(curl -fsSL https://raw.githubusercontent.com/wusir27/hy-tool/main/client/install_tui.sh)
+# bash <(curl -fsSL https://raw.githubusercontent.com/sysiphus27/hy-tool/main/client/install_tui.sh)
 ```
