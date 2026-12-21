@@ -42,6 +42,8 @@ fn setup() -> Result<Terminal<CrosstermBackend<io::Stdout>>> {
 }
 
 type FetchJob = tokio::task::JoinHandle<std::result::Result<fetch_hy::InstallResult, String>>;
+type RouteFetchJob =
+    tokio::task::JoinHandle<std::result::Result<fetch_route::RouteDownloadOutcome, String>>;
 type PrepareJob = tokio::task::JoinHandle<std::result::Result<sudo::LaunchPlan, String>>;
 type SpawnJob = tokio::task::JoinHandle<std::result::Result<sudo::HyProcess, String>>;
 type StopJob = tokio::task::JoinHandle<StopJobResult>;
@@ -66,6 +68,16 @@ fn start_fetch() -> FetchJob {
     tokio::task::spawn_blocking(|| {
         let home = config_gen::home_dir().map_err(|e| e.to_string())?;
         fetch_hy::install_latest(&home).map_err(|e| e.to_string())
+    })
+}
+
+fn start_route_fetch(form: config_gen::FormState) -> RouteFetchJob {
+    tokio::task::spawn_blocking(move || {
+        let home = config_gen::home_dir().map_err(|e| e.to_string())?;
+        let out =
+            fetch_route::fetch_route_and_geoip(&home, &form.route_url).map_err(|e| e.to_string())?;
+        let _ = config_gen::save_tui_json_sync(&form, &home);
+        Ok(out)
     })
 }
 
@@ -97,6 +109,21 @@ async fn take_finished(job: &mut Option<FetchJob>, app: &mut App) {
     }
 }
 
+async fn take_route_finished(job: &mut Option<RouteFetchJob>, app: &mut App) {
+    let finished = job.as_ref().is_some_and(|h| h.is_finished());
+    if !finished {
+        return;
+    }
+    let Some(handle) = job.take() else {
+        return;
+    };
+    match handle.await {
+        Ok(Ok(result)) => ui::note_route_fetch_ok(app, &result),
+        Ok(Err(e)) => ui::note_route_fetch_err(app, &e),
+        Err(e) => ui::note_route_fetch_err(app, &format!("download task failed: {e}")),
+    }
+}
+
 struct Runtime {
     session: sudo::StartSession,
     pending_plan: Option<sudo::LaunchPlan>,
@@ -107,6 +134,7 @@ struct Runtime {
     orphan_quit_pid: Option<u32>,
     password_kind: PasswordKind,
     fetch_job: Option<FetchJob>,
+    route_fetch_job: Option<RouteFetchJob>,
     prepare_job: Option<PrepareJob>,
     spawn_job: Option<SpawnJob>,
     stop_job: Option<StopJob>,
@@ -119,6 +147,7 @@ impl Runtime {
 
     async fn pump(&mut self, app: &mut App) {
         take_finished(&mut self.fetch_job, app).await;
+        take_route_finished(&mut self.route_fetch_job, app).await;
         self.take_prepare(app).await;
         self.take_spawn(app).await;
         self.take_stop(app).await;
@@ -142,6 +171,9 @@ impl Runtime {
     }
 
     fn on_plan(&mut self, app: &mut App, plan: sudo::LaunchPlan) {
+        if app.form.route_mode == config_gen::RouteMode::Url {
+            app.route_cached = true;
+        }
         if plan.needs_password {
             if !sudo::has_tty() {
                 ui::note_no_tty(app);
@@ -354,6 +386,14 @@ async fn begin_start(rt: &mut Runtime, app: &mut App) {
         app.set_status("already running; Stop first", true);
         return;
     }
+    if rt.fetch_job.is_some() {
+        ui::note_downloading(app);
+        return;
+    }
+    if rt.route_fetch_job.is_some() {
+        ui::note_route_downloading(app);
+        return;
+    }
     if rt.busy() || app.password_prompt.is_some() {
         ui::note_starting(app);
         return;
@@ -413,6 +453,23 @@ fn submit_stop_password(rt: &mut Runtime, app: &mut App, prompt: ui::PasswordPro
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    for arg in std::env::args().skip(1) {
+        match arg.as_str() {
+            "-V" | "--version" => {
+                println!("hy-tui {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
+            "-h" | "--help" => {
+                println!(
+                    "hy-tui {} — Terminal UI launcher for hy (routing, Linux TUN & macOS utun)\n\nUsage:\n  hy-tui              Launch interactive TUI\n  hy-tui --version    Print version and exit\n  hy-tui --help       Print this help and exit",
+                    env!("CARGO_PKG_VERSION")
+                );
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+
     let home = config_gen::home_dir().ok();
     let _instance_lock = if let Some(ref h) = home {
         match sudo::acquire_instance_lock(h) {
@@ -439,6 +496,7 @@ async fn main() -> Result<()> {
         orphan_quit_pid: None,
         password_kind: PasswordKind::Start,
         fetch_job: None,
+        route_fetch_job: None,
         prepare_job: None,
         spawn_job: None,
         stop_job: None,
@@ -500,6 +558,16 @@ async fn main() -> Result<()> {
                 } else {
                     ui::note_downloading(&mut app);
                     rt.fetch_job = Some(start_fetch());
+                }
+            }
+            Action::FetchRoute => {
+                if rt.route_fetch_job.is_some() {
+                    ui::note_route_downloading(&mut app);
+                } else if app.form.route_url.trim().is_empty() {
+                    ui::note_route_fetch_err(&mut app, "route URL is empty");
+                } else {
+                    ui::note_route_downloading(&mut app);
+                    rt.route_fetch_job = Some(start_route_fetch(app.form.clone()));
                 }
             }
             Action::Start => begin_start(&mut rt, &mut app).await,

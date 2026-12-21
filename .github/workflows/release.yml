@@ -4,29 +4,41 @@ on:
   push:
     tags:
       - "tui-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "GitHub Release tag to build and upload hy-tui assets for (e.g. tui-v0.1.2)"
+        required: true
+        default: "tui-v0.1.2"
 
 permissions:
   contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_RELEASE_STRIP: symbols
 
 jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
-      - name: Install zig + cargo-zigbuild
+      - name: Install zig and cargo-zigbuild
         run: |
-          curl -fsSL -o /tmp/zig.tar.xz https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz
+          curl -fsSL -o /tmp/zig.tar.xz https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz
           sudo tar -C /usr/local -xJf /tmp/zig.tar.xz
-          echo "/usr/local/zig-linux-x86_64-0.13.0" >> "$GITHUB_PATH"
+          echo "/usr/local/zig-x86_64-linux-0.15.2" >> "$GITHUB_PATH"
           mkdir -p "$HOME/.cargo/bin"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          curl -fsSL https://github.com/rust-cross/cargo-zigbuild/releases/download/v0.19.7/cargo-zigbuild-v0.19.7.x86_64-unknown-linux-musl.tar.gz | tar -xz -C "$HOME/.cargo/bin"
-      - name: Build gnu targets against glibc 2.34
+          curl -fsSL https://github.com/rust-cross/cargo-zigbuild/releases/download/v0.25.0/cargo-zigbuild-x86_64-unknown-linux-musl.tar.xz \
+            | tar -xJ -C "$HOME/.cargo/bin" --strip-components=1 cargo-zigbuild-x86_64-unknown-linux-musl/cargo-zigbuild
+      - name: Test and build Linux gnu targets (glibc <= 2.34)
         working-directory: client/tui
         run: |
+          cargo test
           cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.34
           cargo zigbuild --release --target aarch64-unknown-linux-gnu.2.34
           mkdir -p "$GITHUB_WORKSPACE/dist"
@@ -41,22 +53,44 @@ jobs:
           path: dist/hy-tui-linux-*
 
   darwin:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Install zig, cargo-zigbuild, and rcodesign
+        run: |
+          curl -fsSL -o /tmp/zig.tar.xz https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz
+          sudo tar -C /usr/local -xJf /tmp/zig.tar.xz
+          echo "/usr/local/zig-x86_64-linux-0.15.2" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.cargo/bin"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          curl -fsSL https://github.com/rust-cross/cargo-zigbuild/releases/download/v0.25.0/cargo-zigbuild-x86_64-unknown-linux-musl.tar.xz \
+            | tar -xJ -C "$HOME/.cargo/bin" --strip-components=1 cargo-zigbuild-x86_64-unknown-linux-musl/cargo-zigbuild
+          curl -fsSL "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz -C "$HOME/.cargo/bin" --strip-components=1 apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign
+          export PATH="/usr/local/zig-x86_64-linux-0.15.2:$HOME/.cargo/bin:$PATH"
+          zig version
+          cargo-zigbuild --version
+          rcodesign --version
       - name: Build Apple Silicon and Intel
         working-directory: client/tui
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+          RUSTFLAGS: "-C link-arg=-Wl,-headerpad_max_install_names"
         run: |
-          cargo build --release --target aarch64-apple-darwin
-          cargo build --release --target x86_64-apple-darwin
+          cargo zigbuild --release --target aarch64-apple-darwin
+          cargo zigbuild --release --target x86_64-apple-darwin
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp target/aarch64-apple-darwin/release/hy-tui "$GITHUB_WORKSPACE/dist/hy-tui-darwin-arm64"
           cp target/x86_64-apple-darwin/release/hy-tui "$GITHUB_WORKSPACE/dist/hy-tui-darwin-amd64"
+          rcodesign sign "$GITHUB_WORKSPACE/dist/hy-tui-darwin-arm64"
+          rcodesign sign "$GITHUB_WORKSPACE/dist/hy-tui-darwin-amd64"
           chmod +x "$GITHUB_WORKSPACE/dist/hy-tui-darwin-arm64" "$GITHUB_WORKSPACE/dist/hy-tui-darwin-amd64"
           file "$GITHUB_WORKSPACE/dist/hy-tui-darwin-arm64" "$GITHUB_WORKSPACE/dist/hy-tui-darwin-amd64"
+          file "$GITHUB_WORKSPACE/dist/hy-tui-darwin-arm64" | grep -q "Mach-O 64-bit"
+          file "$GITHUB_WORKSPACE/dist/hy-tui-darwin-amd64" | grep -q "Mach-O 64-bit"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-darwin
@@ -75,7 +109,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           cd dist
           chmod +x hy-tui-*
@@ -87,20 +121,10 @@ jobs:
             > SHA256SUMS
           cat SHA256SUMS
           TITLE="hy-tui ${TAG}"
-          cat > /tmp/notes.md <<EOF
-          ${TITLE}
-
-          - hy-tui-linux-amd64
-          - hy-tui-linux-arm64
-          - hy-tui-darwin-arm64
-          - hy-tui-darwin-amd64
-          - SHA256SUMS
-
-          退出 TUI 时若 \`hy\` 仍在运行，先 \`sudo -n kill -INT\`，timestamp 过期则弹密码框停掉 \`hy\` 并释放 \`utun\`。记录 \`~/.hy/hy.pid\` 以便异常退出后重开接管；新增 \`~/.hy/tui.lock\` 单实例锁防止多开误停。
-          EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" hy-tui-* SHA256SUMS --clobber
-            gh release edit "$TAG" --title "$TITLE" --notes-file /tmp/notes.md
           else
-            gh release create "$TAG" hy-tui-* SHA256SUMS --title "$TITLE" --notes-file /tmp/notes.md
+            gh release create "$TAG" hy-tui-* SHA256SUMS \
+              --title "$TITLE" \
+              --generate-notes
           fi

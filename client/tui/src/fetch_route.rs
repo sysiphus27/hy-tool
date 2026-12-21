@@ -19,6 +19,15 @@ const MAX_REDIRECTS: u32 = 5;
 /// Hard cap on a downloaded (or installed) rules file.
 pub const MAX_ROUTE_BYTES: u64 = 8 * 1024 * 1024;
 
+/// Hard cap on an auto-downloaded `geoip.dat` database.
+pub const MAX_GEOIP_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Upstream HTTPS mirrors for V2Ray `geoip.dat` (jsDelivr CDN first, GitHub release fallback).
+pub const DEFAULT_GEOIP_URLS: &[&str] = &[
+    "https://cdn.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release/geoip.dat",
+    "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat",
+];
+
 /// Shown in Config status when the body is almost all `RULE-SET` (hy skips those lines).
 pub const RULESET_UNUSABLE: &str = "这份规则 hy 用不了";
 
@@ -29,18 +38,124 @@ pub struct FetchResult {
     pub ruleset_warning: bool,
 }
 
+/// Result of an explicit route download action from the TUI `[下载路由]` button.
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct RouteDownloadOutcome {
+    pub path: PathBuf,
+    pub bytes: usize,
+    pub ruleset_warning: bool,
+    pub geoip_downloaded: bool,
+    pub geoip_err: Option<String>,
+}
+
 pub fn default_route_conf(home: &Path) -> PathBuf {
     home.join(".hy").join("route.conf")
+}
+
+pub fn default_geoip_dat(home: &Path) -> PathBuf {
+    home.join(".hy").join("geoip.dat")
+}
+
+/// True when `home/.hy/route.conf` already exists as a non-empty regular file.
+pub fn has_cached_route(home: &Path) -> bool {
+    fs::metadata(default_route_conf(home))
+        .map(|m| m.is_file() && m.len() > 0)
+        .unwrap_or(false)
+}
+
+/// True when `body` contains at least one actionable `GEOIP,...` rule line.
+pub fn has_geoip_rules(body: &str) -> bool {
+    for raw in body.lines() {
+        let line = strip_inline_comment(raw.trim());
+        if line.is_empty() || line.starts_with('#') || line.starts_with('[') || line.starts_with("//") {
+            continue;
+        }
+        if let Some(kind) = rule_kind(line) {
+            if kind.eq_ignore_ascii_case("GEOIP") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Best-effort download of `geoip.dat` into `home/.hy/geoip.dat` (0600) when not already present.
+pub fn ensure_default_geoip_dat(home: &Path) -> Result<PathBuf> {
+    let dest = default_geoip_dat(home);
+    if dest.is_file() {
+        return Ok(dest);
+    }
+    let mut last_err = None;
+    for &url in DEFAULT_GEOIP_URLS {
+        match download_https_with_cap(url, MAX_GEOIP_BYTES) {
+            Ok(bytes) if !bytes.is_empty() => {
+                let hy_dir = home.join(".hy");
+                ensure_dir(&hy_dir, 0o700)?;
+                let tmp = hy_dir.join(format!(".geoip.dat.{}.tmp", std::process::id()));
+                let _cleanup = TmpCleanup(&tmp);
+                fs::write(&tmp, &bytes).with_context(|| format!("write {}", tmp.display()))?;
+                set_mode(&tmp, 0o600)?;
+                fs::rename(&tmp, &dest)
+                    .with_context(|| format!("rename {} -> {}", tmp.display(), dest.display()))?;
+                set_mode(&dest, 0o600)?;
+                return Ok(dest);
+            }
+            Ok(_) => {
+                last_err = Some(anyhow::anyhow!("downloaded empty geoip.dat from {url}"));
+            }
+            Err(e) => {
+                last_err = Some(e);
+            }
+        }
+    }
+    Err(last_err.unwrap_or_else(|| anyhow::anyhow!("failed to download geoip.dat")))
 }
 
 /// Fetch `url` (HTTPS only) and atomically install as `home/.hy/route.conf` (0600).
 pub fn fetch_to_home(home: &Path, url: &str) -> Result<FetchResult> {
     let bytes = download_https(url)?;
+    if bytes.is_empty() {
+        bail!("downloaded empty route file: {}", url.trim());
+    }
     install_bytes(home, &bytes)
+}
+
+/// Explicitly download `url` into `home/.hy/route.conf` (overwriting any previous cached file),
+/// and if `~/.hy/geoip.dat` is missing while rules reference `GEOIP,`, also download `geoip.dat`.
+pub fn fetch_route_and_geoip(home: &Path, url: &str) -> Result<RouteDownloadOutcome> {
+    let bytes = download_https(url)?;
+    if bytes.is_empty() {
+        bail!("downloaded empty route file: {}", url.trim());
+    }
+    let byte_len = bytes.len();
+    let res = install_bytes(home, &bytes)?;
+    let text = String::from_utf8_lossy(&bytes);
+
+    let mut geoip_downloaded = false;
+    let mut geoip_err = None;
+    if !default_geoip_dat(home).is_file() && has_geoip_rules(&text) {
+        match ensure_default_geoip_dat(home) {
+            Ok(_) => geoip_downloaded = true,
+            Err(e) => geoip_err = Some(e.to_string()),
+        }
+    }
+
+    Ok(RouteDownloadOutcome {
+        path: res.path,
+        bytes: byte_len,
+        ruleset_warning: res.ruleset_warning,
+        geoip_downloaded,
+        geoip_err,
+    })
 }
 
 /// Download the URL body. Rejects `http://`. Does not write any dest file.
 pub fn download_https(url: &str) -> Result<Vec<u8>> {
+    download_https_with_cap(url, MAX_ROUTE_BYTES)
+}
+
+fn download_https_with_cap(url: &str, max_bytes: u64) -> Result<Vec<u8>> {
     let url = url.trim();
     require_https(url)?;
 
@@ -63,12 +178,12 @@ pub fn download_https(url: &str) -> Result<Vec<u8>> {
         bail!("download HTTP {status}: {url}");
     }
     if let Some(len) = resp.header("Content-Length").and_then(|s| s.parse::<u64>().ok()) {
-        if len > MAX_ROUTE_BYTES {
-            bail!("route file exceeds {MAX_ROUTE_BYTES} bytes");
+        if len > max_bytes {
+            bail!("route file exceeds {max_bytes} bytes");
         }
     }
 
-    read_capped(resp.into_reader(), MAX_ROUTE_BYTES)
+    read_capped(resp.into_reader(), max_bytes)
         .with_context(|| format!("read {url}"))
 }
 
@@ -391,6 +506,22 @@ mod tests {
         assert!(!ruleset_heavy(body));
         let only_comments = "# hi\n\n[Rule]\n# still comment\n";
         assert!(!ruleset_heavy(only_comments));
+    }
+
+    #[test]
+    fn has_cached_route_and_geoip_detector_work() {
+        let home = temp_home("cached-check");
+        assert!(!has_cached_route(&home));
+
+        fs::create_dir_all(home.join(".hy")).unwrap();
+        fs::write(default_route_conf(&home), b"").unwrap();
+        assert!(!has_cached_route(&home));
+
+        install_bytes(&home, SR_CNIP_FIXTURE.as_bytes()).unwrap();
+        assert!(has_cached_route(&home));
+        assert!(has_geoip_rules(SR_CNIP_FIXTURE));
+        assert!(!has_geoip_rules("DOMAIN-SUFFIX,example.com,PROXY\nFINAL,PROXY\n"));
+        let _ = fs::remove_dir_all(&home);
     }
 
     /// Live GitHub raw fetch. Skips cleanly when the network is unavailable.

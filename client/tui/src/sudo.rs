@@ -281,8 +281,15 @@ pub struct InstanceLock {
 
 impl Drop for InstanceLock {
     fn drop(&mut self) {
-        // Clear PID text while still holding LOCK_EX; never unlink a flock inode.
+        // Clear PID text and explicitly unlock while still holding LOCK_EX; never unlink a flock inode.
         let _ = self.file.set_len(0);
+        #[cfg(unix)]
+        {
+            use std::os::unix::io::AsRawFd;
+            unsafe {
+                libc::flock(self.file.as_raw_fd(), libc::LOCK_UN);
+            }
+        }
     }
 }
 
@@ -296,7 +303,7 @@ pub fn acquire_lock_file(home: &Path) -> Result<InstanceLock> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
+        opts.mode(0o600).custom_flags(libc::O_CLOEXEC);
     }
     let mut file = opts
         .open(&path)

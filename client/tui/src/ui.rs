@@ -45,6 +45,7 @@ pub enum Focus {
     RouteUrl,
     RouteLocalPath,
     RouteUrlValue,
+    FetchRoute,
     AdvancedToggle,
     BwUp,
     BwDown,
@@ -117,7 +118,10 @@ fn focus_order(form: &FormState) -> Vec<Focus> {
     match form.route_mode {
         RouteMode::Off => {}
         RouteMode::Local => v.push(Focus::RouteLocalPath),
-        RouteMode::Url => v.push(Focus::RouteUrlValue),
+        RouteMode::Url => {
+            v.push(Focus::RouteUrlValue);
+            v.push(Focus::FetchRoute);
+        }
     }
     v.push(Focus::AdvancedToggle);
     if form.advanced_expanded {
@@ -170,6 +174,7 @@ pub enum Action {
     Save,
     Start,
     UpdateHy,
+    FetchRoute,
     Stop,
     Restart,
     PasswordSubmit,
@@ -246,10 +251,11 @@ pub struct App {
     pub ifstats: IfStats,
     pub started_at: Option<Instant>,
     pub saw_success: bool,
+    pub route_cached: bool,
 }
 
 impl App {
-    pub fn new() -> Self {
+    pub fn new_default() -> Self {
         let mut app = Self {
             tab: Tab::Config,
             form: FormState::default(),
@@ -266,9 +272,17 @@ impl App {
             ifstats: IfStats::new(),
             started_at: None,
             saw_success: false,
+            route_cached: false,
         };
+        app.sync_cursor();
+        app
+    }
+
+    pub fn new() -> Self {
+        let mut app = Self::new_default();
         if let Ok(home) = crate::config_gen::home_dir() {
             if !home.as_os_str().is_empty() {
+                app.route_cached = fetch_route::has_cached_route(&home);
                 let hy_dir = home.join(".hy");
                 match crate::config_gen::load_from_path(&hy_dir.join("client.yaml")) {
                     Ok(form) => app.form = form,
@@ -450,6 +464,34 @@ pub fn handle_key(app: &mut App, key: KeyEvent) -> Action {
         }
         KeyCode::Left if app.focus.is_text() => app.cursor_left(),
         KeyCode::Right if app.focus.is_text() => app.cursor_right(),
+        KeyCode::Left
+            if matches!(
+                app.focus,
+                Focus::RouteOff
+                    | Focus::RouteLocal
+                    | Focus::RouteUrl
+                    | Focus::Save
+                    | Focus::Start
+                    | Focus::UpdateHy
+            ) =>
+        {
+            app.focus = prev_focus(&app.form, app.focus);
+            app.sync_cursor();
+        }
+        KeyCode::Right
+            if matches!(
+                app.focus,
+                Focus::RouteOff
+                    | Focus::RouteLocal
+                    | Focus::RouteUrl
+                    | Focus::Save
+                    | Focus::Start
+                    | Focus::UpdateHy
+            ) =>
+        {
+            app.focus = next_focus(&app.form, app.focus);
+            app.sync_cursor();
+        }
         KeyCode::Home if app.focus.is_text() => app.cursor = 0,
         KeyCode::End if app.focus.is_text() => app.sync_cursor(),
         KeyCode::Backspace if app.focus.is_text() => app.backspace(),
@@ -488,6 +530,7 @@ fn activate(app: &mut App) -> Action {
         Focus::Save => return Action::Save,
         Focus::Start => return Action::Start,
         Focus::UpdateHy => return Action::UpdateHy,
+        Focus::FetchRoute => return Action::FetchRoute,
         Focus::Stop => return Action::Stop,
         Focus::Restart => return Action::Restart,
         Focus::ClearLog => return Action::ClearLog,
@@ -553,6 +596,46 @@ pub fn note_save_err(app: &mut App, err: &str) {
 
 pub fn note_downloading(app: &mut App) {
     app.set_status("downloading…", false);
+}
+
+pub fn note_route_downloading(app: &mut App) {
+    app.set_status("downloading route…", false);
+}
+
+pub fn note_route_fetch_ok(app: &mut App, out: &fetch_route::RouteDownloadOutcome) {
+    app.route_cached = true;
+    let kb = out.bytes.div_ceil(1024);
+    if out.ruleset_warning {
+        app.set_status_warn(format!(
+            "{}  route → ~/.hy/route.conf ({kb} KiB)",
+            fetch_route::RULESET_UNUSABLE
+        ));
+    } else if let Some(ref gerr) = out.geoip_err {
+        let one_line: String = gerr
+            .chars()
+            .map(|c| if c == '\n' { ' ' } else { c })
+            .take(160)
+            .collect();
+        app.set_status_warn(format!(
+            "route → ~/.hy/route.conf ({kb} KiB; geoip.dat 下载失败: {one_line})"
+        ));
+    } else if out.geoip_downloaded {
+        app.set_status(
+            format!("route → ~/.hy/route.conf ({kb} KiB) + ~/.hy/geoip.dat"),
+            false,
+        );
+    } else {
+        app.set_status(format!("route → ~/.hy/route.conf ({kb} KiB)"), false);
+    }
+}
+
+pub fn note_route_fetch_err(app: &mut App, err: &str) {
+    let one_line: String = err
+        .chars()
+        .map(|c| if c == '\n' { ' ' } else { c })
+        .take(220)
+        .collect();
+    app.set_status(format!("route download failed: {one_line}"), true);
 }
 
 pub fn note_fetch_ok(app: &mut App, tag: &str) {
@@ -1038,6 +1121,7 @@ fn focused_line_index(app: &App) -> Option<usize> {
         Focus::Timeout => 10,
         Focus::RouteOff | Focus::RouteLocal | Focus::RouteUrl => 12,
         Focus::RouteLocalPath | Focus::RouteUrlValue => 13,
+        Focus::FetchRoute => 14,
         Focus::AdvancedToggle => 15,
         Focus::Save
         | Focus::Start
@@ -1104,9 +1188,12 @@ fn form_lines(app: &App) -> Vec<Line<'static>> {
                 "HTTPS URL",
                 &f.route_url,
             ));
-            lines.push(dim(
-                "  Start downloads to ~/.hy/route.conf and passes --route",
-            ));
+            let cache_hint = if app.route_cached {
+                "本地已有 ~/.hy/route.conf（Start 直接使用不触发下载；按 Enter 可重新下载）"
+            } else {
+                "下载至 ~/.hy/route.conf（可开启其他代理点击下载；本地已有时 Start 不触发下载）"
+            };
+            lines.push(button_row_hint(app, Focus::FetchRoute, "下载路由", cache_hint));
         }
     }
 
@@ -1244,10 +1331,21 @@ fn check_row(app: &App, id: Focus, label: &str, on: bool, hint: &str) -> Line<'s
 }
 
 fn button_row(app: &App, id: Focus, label: &str) -> Line<'static> {
-    Line::from(Span::styled(
+    button_row_hint(app, id, label, "")
+}
+
+fn button_row_hint(app: &App, id: Focus, label: &str, hint: &str) -> Line<'static> {
+    let mut spans = vec![Span::styled(
         format!("{} [{label}]", mark(app, id)),
         field_style(app, id),
-    ))
+    )];
+    if !hint.is_empty() {
+        spans.push(Span::styled(
+            format!("  {hint}"),
+            Style::default().fg(Color::DarkGray),
+        ));
+    }
+    Line::from(spans)
 }
 
 fn radio_row(app: &App, mode: RouteMode) -> Line<'static> {
@@ -1429,5 +1527,56 @@ mod tests {
         let action = handle_key(&mut app, ctrl_c);
         assert!(matches!(action, Action::PasswordForceQuit));
         assert!(app.password_prompt.is_none());
+    }
+
+    #[test]
+    fn route_url_mode_exposes_fetch_route_button_and_triggers_action() {
+        let mut app = App::new_default();
+        assert!(!focus_order(&app.form).contains(&Focus::FetchRoute));
+
+        app.focus = Focus::RouteUrl;
+        assert!(matches!(handle_key(&mut app, key(KeyCode::Enter)), Action::None));
+        assert_eq!(app.form.route_mode, RouteMode::Url);
+        assert!(focus_order(&app.form).contains(&Focus::FetchRoute));
+
+        handle_key(&mut app, key(KeyCode::Down));
+        assert_eq!(app.focus, Focus::RouteUrlValue);
+        handle_key(&mut app, key(KeyCode::Down));
+        assert_eq!(app.focus, Focus::FetchRoute);
+
+        assert!(matches!(
+            handle_key(&mut app, key(KeyCode::Enter)),
+            Action::FetchRoute
+        ));
+        assert!(matches!(
+            handle_key(&mut app, key(KeyCode::Char(' '))),
+            Action::FetchRoute
+        ));
+
+        let backend = ratatui::backend::TestBackend::new(110, 32);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal.draw(|f| draw(f, &app)).unwrap();
+        let buf = terminal.backend().buffer();
+        let mut text = String::new();
+        for y in 0..buf.area.height {
+            for x in 0..buf.area.width {
+                text.push_str(buf[(x, y)].symbol());
+            }
+        }
+        let compact: String = text.chars().filter(|c| *c != ' ').collect();
+        assert!(compact.contains("[下载路由]"), "{text}");
+
+        note_route_fetch_ok(
+            &mut app,
+            &fetch_route::RouteDownloadOutcome {
+                path: std::path::PathBuf::from("/tmp/.hy/route.conf"),
+                bytes: 2048,
+                ruleset_warning: false,
+                geoip_downloaded: false,
+                geoip_err: None,
+            },
+        );
+        assert!(app.route_cached);
+        assert!(app.status.contains("~/.hy/route.conf"), "{}", app.status);
     }
 }

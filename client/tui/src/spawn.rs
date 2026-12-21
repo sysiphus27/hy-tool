@@ -101,15 +101,22 @@ pub fn prepare_start(home: &Path, form: &FormState) -> Result<PreparedStart> {
             })
         }
         RouteMode::Url => {
-            let url = form.route_url.trim();
-            if url.is_empty() {
-                bail!("route URL is empty");
-            }
-            let FetchResult {
-                path,
-                ruleset_warning,
-            } = fetch_route::fetch_to_home(home, url)?;
-            let path = abs_path(&path);
+            let (path, ruleset_warning) = if fetch_route::has_cached_route(home) {
+                let path = abs_path(&fetch_route::default_route_conf(home));
+                let body = std::fs::read_to_string(&path).unwrap_or_default();
+                let warn = fetch_route::ruleset_heavy(&body);
+                (path, warn)
+            } else {
+                let url = form.route_url.trim();
+                if url.is_empty() {
+                    bail!("route URL is empty");
+                }
+                let FetchResult {
+                    path,
+                    ruleset_warning,
+                } = fetch_route::fetch_to_home(home, url)?;
+                (abs_path(&path), ruleset_warning)
+            };
             Ok(PreparedStart {
                 argv: start_argv(&hy, &yaml, Some(&path)),
                 ruleset_warning,
@@ -212,6 +219,36 @@ mod tests {
                 || err.to_string().contains("no-such"),
             "{err}"
         );
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn prepare_start_url_uses_cached_route_without_downloading() {
+        let home = temp_home("url-cached");
+        let cached = fetch_route::install_bytes(&home, SR_CNIP_FIXTURE.as_bytes()).unwrap();
+
+        let mut form = FormState::default();
+        form.route_mode = RouteMode::Url;
+        form.route_url = "https://127.0.0.1:1/sr_cnip.conf".into();
+
+        let prepared = prepare_start(&home, &form).unwrap();
+        assert!(!prepared.ruleset_warning);
+        assert!(has_route(&prepared.argv), "{:?}", prepared.argv);
+        assert_eq!(Path::new(route_arg(&prepared.argv)), cached.path);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn prepare_start_url_without_cache_attempts_fetch_and_validates_url() {
+        let home = temp_home("url-nocache");
+        let mut form = FormState::default();
+        form.route_mode = RouteMode::Url;
+        form.route_url = String::new();
+        assert!(prepare_start(&home, &form).is_err());
+
+        form.route_url = "http://example.com/sr_cnip.conf".into();
+        let err = prepare_start(&home, &form).unwrap_err();
+        assert!(err.to_string().to_ascii_lowercase().contains("https"), "{err}");
         let _ = std::fs::remove_dir_all(&home);
     }
 }

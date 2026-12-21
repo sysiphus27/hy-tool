@@ -554,6 +554,38 @@ async fn write_tui_json(form: &FormState, hy_dir: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Synchronous atomic write of `home/.hy/tui.json` (0600) so explicit route downloads persist URL config.
+pub fn save_tui_json_sync(form: &FormState, home: &Path) -> Result<PathBuf> {
+    let hy_dir = home.join(".hy");
+    match std::fs::metadata(&hy_dir) {
+        Ok(meta) => {
+            if !meta.is_dir() {
+                anyhow::bail!("{} exists and is not a directory", hy_dir.display());
+            }
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            std::fs::create_dir_all(&hy_dir)
+                .with_context(|| format!("create {}", hy_dir.display()))?;
+            set_mode(&hy_dir, 0o700)?;
+        }
+        Err(e) => return Err(e).with_context(|| format!("stat {}", hy_dir.display())),
+    }
+    let body = TuiJson {
+        route_mode: route_mode_wire(form.route_mode).to_string(),
+        route_url: form.route_url.clone(),
+        route_local: form.route_local_path.clone(),
+    };
+    let bytes = serde_json::to_vec_pretty(&body).context("serialize tui.json")?;
+    let dest = hy_dir.join("tui.json");
+    let tmp = hy_dir.join(format!(".tui.json.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, &bytes).with_context(|| format!("write {}", tmp.display()))?;
+    set_mode(&tmp, 0o600)?;
+    std::fs::rename(&tmp, &dest)
+        .with_context(|| format!("rename {} -> {}", tmp.display(), dest.display()))?;
+    set_mode(&dest, 0o600)?;
+    Ok(dest)
+}
+
 async fn ensure_hy_dir(hy_dir: &Path) -> Result<()> {
     match tokio::fs::metadata(hy_dir).await {
         Ok(meta) => {
@@ -970,36 +1002,43 @@ mod tests {
         let yaml = to_yaml(&form);
         parse(&yaml);
 
-        let bin = match fetch_hy_linux_amd64() {
-            Some(p) => p,
-            None => {
-                eprintln!(
-                    "skip hy binary parse: could not download v0.0.2 hy-linux-amd64 (serde shape test still ran)"
-                );
-                return;
-            }
-        };
-        let dir = std::env::temp_dir().join(format!("hy-tui-parse-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cfg = dir.join("client.yaml");
-        std::fs::write(&cfg, &yaml).unwrap();
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        {
+            return;
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            let bin = match fetch_hy_linux_amd64() {
+                Some(p) => p,
+                None => {
+                    eprintln!(
+                        "skip hy binary parse: could not download v0.0.2 hy-linux-amd64 (serde shape test still ran)"
+                    );
+                    return;
+                }
+            };
+            let dir = std::env::temp_dir().join(format!("hy-tui-parse-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let cfg = dir.join("client.yaml");
+            std::fs::write(&cfg, &yaml).unwrap();
 
-        let output = std::process::Command::new("timeout")
-            .args(["2", bin.to_str().unwrap(), "client", "-c"])
-            .arg(&cfg)
-            .output()
-            .expect("run hy client");
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let combined = format!("{stdout}\n{stderr}");
-        let code = output.status.code();
-        // timeout(1) uses 124 when the process was still running → YAML filled.
-        let timed_out = code == Some(124);
-        assert!(
-            timed_out || !is_yaml_parse_failure(&combined),
-            "hy rejected generated YAML (exit {code:?}):\n{combined}\n--- yaml ---\n{yaml}"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
+            let output = std::process::Command::new("timeout")
+                .args(["2", bin.to_str().unwrap(), "client", "-c"])
+                .arg(&cfg)
+                .output()
+                .expect("run hy client");
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let combined = format!("{stdout}\n{stderr}");
+            let code = output.status.code();
+            // timeout(1) uses 124 when the process was still running → YAML filled.
+            let timed_out = code == Some(124);
+            assert!(
+                timed_out || !is_yaml_parse_failure(&combined),
+                "hy rejected generated YAML (exit {code:?}):\n{combined}\n--- yaml ---\n{yaml}"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     fn filled_form() -> FormState {
